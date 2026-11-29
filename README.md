@@ -58,6 +58,12 @@ Características:
 - Os mapeamentos originais foram mantidos como base inicial.
 - Não misture classificações/mapeamentos entre TRJ, TMG e TNE.
 
+### 5) Edição manual de região removida
+- O editor de região/subárea, suas correções locais e a sincronização com a API foram removidos do extrator TRJ.
+- Região e subárea voltam a usar somente as regras automáticas e os mapeamentos do extrator.
+- Valores antigos no LocalStorage do navegador não são apagados, mas deixam de ser lidos pelo extrator.
+- Esta alteração não desativa um Worker ou banco Cloudflare que já esteja publicado; isso precisa ser feito separadamente no painel da Cloudflare.
+
 ## Precauções importantes
 
 1. **Backup antes de substituir:** mantenha cópia dos HTML/JSON atuais do repositório antes do upload.
@@ -79,4 +85,4 @@ Características:
 - Adicionado **⚠️ Crítico** (Missão Crítica) visível em Chamados em Movimento e Concentradores.
 - Adicionadas exportações dedicadas de **Concentradores e Missão Crítica** (copiar WhatsApp + XLSX), respeitando filtros e sem duplicidade.
 - Adicionada atualização de **mapeamentos regionais via JSON** por extrator, com botão de atualização, anti-cache e fallback local.
-- Funcionalidades e layout originais preservados conforme solicitado; recomenda-se validação final com dados reais.
+- Funcionalidades e layout preservados, exceto a edição manual de região, removida intencionalmente; recomenda-se validação final com dados reais.
