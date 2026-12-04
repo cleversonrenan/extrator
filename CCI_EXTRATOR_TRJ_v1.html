@@ -1726,6 +1726,7 @@ body::before {
         .cross-badge.verificar { background: var(--orange-light); color: var(--orange); }
         .cross-badge.concentrador { background: var(--purple-light); color: var(--purple); }
         .cross-badge.normal { background: var(--green-light); color: var(--green); }
+        .cross-badge.normalizado { background: var(--green-light); color: var(--green); }
 
         tr.row-concentrador td { background: var(--purple-light); }
         tr.row-concentrador:hover td { background: var(--purple-light); box-shadow: inset 0 0 0 999px var(--hover-row); }
@@ -1779,6 +1780,7 @@ body::before {
         .filter-btn.fora-active { background: var(--red); color: #fff; }
         .filter-btn.verificar-active { background: var(--orange); color: #fff; }
         .filter-btn.concentrador-active { background: var(--purple); color: #fff; }
+        .filter-btn.normalizado-active { background: var(--green); color: #fff; }
         .filter-btn.regiao-active { background: var(--accent-mid); color: var(--accent); }
         .filter-btn.concluida-active { background: var(--green); color: #fff; }
         .filter-btn.pendente-active { background: var(--yellow); color: #fff; }
@@ -1835,6 +1837,7 @@ body::before {
         .badge-p5 { background: var(--teal-light); color: var(--teal); }
         .badge-fora { background: var(--red-light); color: var(--red); }
         .badge-verificar { background: var(--orange-light); color: var(--orange); }
+        .badge-normalizado { background: var(--green-light); color: var(--green); }
         .badge-concentrador { background: var(--purple-light); color: var(--purple); }
         .badge-genesis { background: var(--accent-light); color: var(--accent); }
 
@@ -2436,6 +2439,7 @@ Data/Hora	Duração	Tipo	...	NE_ID	END_ID	...	Status
                     <span style="font-weight:600;color:var(--text2);">🔗 Cruzamento:</span>
                     <span id="crossInfoFora" style="color:var(--red);font-weight:600;"></span>
                     <span id="crossInfoVerificar" style="color:var(--orange);font-weight:600;"></span>
+                    <span id="crossInfoNormalizado" style="color:var(--green);font-weight:600;"></span>
                     <span id="crossInfoConcentrador" style="color:var(--purple);font-weight:600;"></span>
                 </div>
 
@@ -2452,6 +2456,7 @@ Data/Hora	Duração	Tipo	...	NE_ID	END_ID	...	Status
                     <span class="filter-label">🔗 Filtro:</span>
                     <button class="filter-btn" data-filter="cruz-fora">🔴 Fora</button>
                     <button class="filter-btn" data-filter="cruz-verificar">🟠 Verificar</button>
+                    <button class="filter-btn" data-filter="cruz-normalizado">🟢 Normalizados</button>
                     <button class="filter-btn" data-filter="cruz-concentrador">🟣 Concentrador</button>
                     <div class="filter-separator"></div>
                     <div class="filter-separator"></div>
@@ -2493,6 +2498,7 @@ Data/Hora	Duração	Tipo	...	NE_ID	END_ID	...	Status
                     <button class="filter-btn" data-sort="peso" title="Peso na disponibilidade (Gênesis)">Impacto</button>
                     <div class="filter-separator"></div>
                     <button class="filter-btn" id="resetFilters" style="border-color:var(--red);color:var(--red);">🔄 Reset</button>
+                    <button class="filter-btn" id="resetNormalizados" style="border-color:var(--green);color:var(--green);">🧹 Limpar Normalizados</button>
                 </div>
 
                 <!-- SEARCH -->
@@ -2722,7 +2728,7 @@ Data/Hora	Duração	Tipo	...	NE_ID	END_ID	...	Status
         const PRIORITY_KEYS = ['P1', 'P2', 'P3', 'P4', 'P5'];
         const SLA_HOURS = { P1: 4, P2: 6, P3: 12, P4: 24, P5: 48 };
         const SLA_KEYS = ['noprazo', 'vencidos'];
-        const CRUZ_KEYS = ['cruz-fora', 'cruz-verificar', 'cruz-concentrador'];
+        const CRUZ_KEYS = ['cruz-fora', 'cruz-verificar', 'cruz-normalizado', 'cruz-concentrador'];
         const REGIAO_KEYS = ['Baixada', 'Grande Rio', 'Niterói', 'Zona Oeste', 'Interior RJ', 'Espírito Santo', 'Campos dos Goytacazes', 'Sem região'];
         const ESTADO_KEYS = ['pendente', 'iniciada', 'naoiniciada'];
         let currentSort = 'uf';
@@ -2730,8 +2736,25 @@ Data/Hora	Duração	Tipo	...	NE_ID	END_ID	...	Status
         let _slaInterval = null;
         let _searchTimer = null;
         let _slaRadarMinute = -1;
-        let crossCounts = { fora: 0, verificar: 0, concentrador: 0 };
+        let crossCounts = { fora: 0, verificar: 0, normalizado: 0, concentrador: 0 };
         let eveCounts = {};
+
+        // ================================================================
+        //  HISTÓRICO DE CRUZAMENTO (guarda o que foi visto no Gênesis por END_ID)
+        //  - permite saber em qual "verificação" o END_ID estava ausente
+        //  - usado para promover "verificar" -> "normalizado" na 2ª verificação
+        // ================================================================
+        const CROSS_HISTORICO_KEY = 'cci_trj_cross_historico';
+        function getCrossHistorico() {
+            try {
+                const raw = localStorage.getItem(CROSS_HISTORICO_KEY);
+                const h = raw ? JSON.parse(raw) : {};
+                return (h && typeof h === 'object') ? h : {};
+            } catch (e) { return {}; }
+        }
+        function saveCrossHistorico(h) {
+            try { localStorage.setItem(CROSS_HISTORICO_KEY, JSON.stringify(h)); } catch (e) {}
+        }
 
         // ================================================================
         //  CONFIG + PERSISTÊNCIA
@@ -3377,7 +3400,8 @@ Data/Hora	Duração	Tipo	...	NE_ID	END_ID	...	Status
                 return genesisSearchLines.some(line => line.includes(key));
             };
 
-            crossCounts = { fora: 0, verificar: 0, concentrador: 0 };
+            crossCounts = { fora: 0, verificar: 0, normalizado: 0, concentrador: 0 };
+            const crossHistorico = getCrossHistorico();
 
             combinedData.forEach(item => {
                 const eid = item.end_id_norm;
@@ -3393,7 +3417,22 @@ Data/Hora	Duração	Tipo	...	NE_ID	END_ID	...	Status
                 if (item.cruzamento !== 'concentrador') {
                     if (!hasGenesis || item.origem === 'genesis') { item.cruzamento = '—'; }
                     else if (inGenesis) { item.cruzamento = 'fora'; crossCounts.fora++; }
-                    else { item.cruzamento = 'verificar'; crossCounts.verificar++; }
+                    else {
+                        // END_ID ausente do Gênesis
+                        const prev = crossHistorico[eid];
+                        let cruz;
+                        if (prev && prev.presente === false && prev.status) {
+                            // já houve uma verificação anterior com o END_ID ausente
+                            cruz = (prev.status === 'verificar') ? 'normalizado' : prev.status;
+                        } else {
+                            cruz = 'verificar';
+                        }
+                        item.cruzamento = cruz;
+                        crossCounts[cruz]++;
+                    }
+                    if (item.origem !== 'genesis' && item.cruzamento !== '—') {
+                        crossHistorico[eid] = { status: item.cruzamento, presente: inGenesis, ts: Date.now() };
+                    }
                 }
             });
 
@@ -3405,11 +3444,12 @@ Data/Hora	Duração	Tipo	...	NE_ID	END_ID	...	Status
         function updateCrossInfo() {
             const bar = document.getElementById('crossInfoBar');
             if (!bar) return;
-            const hasData = combinedData.length > 0 && crossCounts.fora + crossCounts.verificar + crossCounts.concentrador > 0;
+            const hasData = combinedData.length > 0 && (crossCounts.fora + crossCounts.verificar + crossCounts.normalizado + crossCounts.concentrador) > 0;
             bar.style.display = hasData ? 'flex' : 'none';
             if (hasData) {
                 document.getElementById('crossInfoFora').textContent = '🔴 Fora: ' + crossCounts.fora;
                 document.getElementById('crossInfoVerificar').textContent = '🟠 Verificar: ' + crossCounts.verificar;
+                document.getElementById('crossInfoNormalizado').textContent = '🟢 Normalizado: ' + crossCounts.normalizado;
                 document.getElementById('crossInfoConcentrador').textContent = '🟣 Concentrador: ' + crossCounts.concentrador;
             }
         }
@@ -3577,8 +3617,8 @@ Data/Hora	Duração	Tipo	...	NE_ID	END_ID	...	Status
                 : '';
             const tskDisplay = '<strong style="font-size:11px;color:' + tskColor + ';">' + esc(d.tsk) + '</strong>' + eveN + repFlag;
 
-            const cruzLabel = { 'fora': '🔴 Fora', 'verificar': '🟠 Verificando', 'concentrador': '🟣 Concentrador', '—': '—' };
-            const cruzClass = { 'fora': 'badge-fora', 'verificar': 'badge-verificar', 'concentrador': 'badge-concentrador' };
+            const cruzLabel = { 'fora': '🔴 Fora', 'verificar': '🟠 Verificar', 'normalizado': '🟢 Normalizado', 'concentrador': '🟣 Concentrador', '—': '—' };
+            const cruzClass = { 'fora': 'badge-fora', 'verificar': 'badge-verificar', 'normalizado': 'badge-normalizado', 'concentrador': 'badge-concentrador' };
             let cruzHtml;
             if (d.cruzamento && d.cruzamento !== '—') {
                 cruzHtml = '<span class="badge ' + (cruzClass[d.cruzamento] || '') + '">' + (cruzLabel[d.cruzamento] || esc(d.cruzamento)) + '</span>';
@@ -3821,7 +3861,7 @@ Data/Hora	Duração	Tipo	...	NE_ID	END_ID	...	Status
             else if (PRIORITY_KEYS.includes(val)) { toggleSet(selectedPriorities, val); }
             else if (SLA_KEYS.includes(val)) { toggleSet(selectedSLA, val); }
             else if (CRUZ_KEYS.includes(val)) {
-                const map = { 'cruz-fora': 'fora', 'cruz-verificar': 'verificar', 'cruz-concentrador': 'concentrador' };
+                const map = { 'cruz-fora': 'fora', 'cruz-verificar': 'verificar', 'cruz-normalizado': 'normalizado', 'cruz-concentrador': 'concentrador' };
                 toggleSet(selectedCruzamento, map[val]);
             } else if (REGIAO_KEYS.includes(val)) {
                 toggleSet(selectedRegiao, val);
@@ -3838,7 +3878,7 @@ Data/Hora	Duração	Tipo	...	NE_ID	END_ID	...	Status
                 else if (PRIORITY_KEYS.includes(v)) isActive = selectedPriorities.has(v);
                 else if (SLA_KEYS.includes(v)) isActive = selectedSLA.has(v);
                 else if (CRUZ_KEYS.includes(v)) {
-                    const map = { 'cruz-fora': 'fora', 'cruz-verificar': 'verificar', 'cruz-concentrador': 'concentrador' };
+                    const map = { 'cruz-fora': 'fora', 'cruz-verificar': 'verificar', 'cruz-normalizado': 'normalizado', 'cruz-concentrador': 'concentrador' };
                     isActive = selectedCruzamento.has(map[v]);
                 } else if (REGIAO_KEYS.includes(v)) isActive = selectedRegiao.has(v);
                 else if (ESTADO_KEYS.includes(v)) isActive = selectedEstado.has(v);
@@ -3906,6 +3946,24 @@ Data/Hora	Duração	Tipo	...	NE_ID	END_ID	...	Status
             document.querySelector('.filter-btn[data-sort="uf"]').classList.add('active');
             updateSortIndicators();
             applyFiltersAndSort(); updateStats();
+        });
+
+        // Botão verde (mesmo formato do Reset) que remove os registros marcados como
+        // Normalizado e devolve a coluna Cruzamento para a situação "Verificar".
+        document.getElementById('resetNormalizados').addEventListener('click', function() {
+            const historico = getCrossHistorico();
+            const cleared = [];
+            combinedData.forEach(function(it) {
+                if (it.cruzamento === 'normalizado') { it.cruzamento = 'verificar'; cleared.push(it); delete historico[it.end_id_norm]; }
+            });
+            if (cleared.length > 0) {
+                saveCrossHistorico(historico);
+                crossCounts.normalizado = Math.max(0, crossCounts.normalizado - cleared.length);
+                crossCounts.verificar = (crossCounts.verificar || 0) + cleared.length;
+            }
+            if (selectedCruzamento.has('normalizado')) { selectedCruzamento.delete('normalizado'); refreshFilterButtonStates(); }
+            updateCrossInfo();
+            applyFiltersAndSort(); updateStats(); updateCharts();
         });
 
         // ================================================================
@@ -4490,7 +4548,7 @@ Data/Hora	Duração	Tipo	...	NE_ID	END_ID	...	Status
         } catch (e) { setTheme('dark', false); }
         console.log('🚀 CCI EXTRATOR TRJ v1.1');
         console.log('💡 Faça upload das 4 planilhas');
-        console.log('📊 Genesis → Cruzamento automático (não está no Genesis = Verificar, está no Genesis = Fora)');
+        console.log('📊 Genesis → Cruzamento automático (não está no Genesis = Normalizado, está no Genesis = Fora)');
         console.log('🏭 Concentradores → Marcação automática');
         console.log('🗺️ TRJ: Baixada | Grande Rio | Niterói | Zona Oeste | Interior RJ | Espírito Santo');
 
