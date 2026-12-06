@@ -4417,7 +4417,7 @@ Data/Hora	Duração	Tipo	...	NE_ID	END_ID	...	Status
                     const eidAtual = String(d.end_id_norm || d.end_id || '');
                     if (prevEndId !== null && eidAtual !== prevEndId) lines.push('');
                     prevEndId = eidAtual;
-                    lines.push('TSK: ' + (d.tsk || '') + ' | Evento: ' + (d.eve || '') + ' | Site: ' + (d.ne || '') + ' | END_ID: ' + (d.end_id || ''));
+                    lines.push('TSK: ' + (d.tsk || '') + ' | Evento: ' + (d.eve || '') + ' | Site: ' + (d.ne || '') + ' | END_ID: ' + (d.end_id || '') + ' | Tipo Falha: ' + (d.tipoFalha || ''));
                 });
                 lines.push('');
             });
