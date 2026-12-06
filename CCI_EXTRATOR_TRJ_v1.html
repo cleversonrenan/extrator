@@ -1840,6 +1840,7 @@ body::before {
         .badge-normalizado { background: var(--green-light); color: var(--green); }
         .badge-concentrador { background: var(--purple-light); color: var(--purple); }
         .badge-genesis { background: var(--accent-light); color: var(--accent); }
+        .badge-duplicado { background: var(--accent-light); color: var(--accent); }
 
         .sla-bar { height: 4px; background: var(--line); border-radius: 99px; margin-top: 4px; width: 100%; overflow: hidden; }
         .sla-bar .fill { height: 100%; border-radius: 99px; transition: width .5s; }
@@ -2512,6 +2513,9 @@ Data/Hora	Duração	Tipo	...	NE_ID	END_ID	...	Status
                     <span class="label">📤 Exportar (<span id="exportCount">0</span> registros):</span>
                     <button type="button" class="filter-btn btn-export" id="btnExportXLSX">📊 XLSX</button>
                     <button class="filter-btn btn-export" id="btnExportCopy">📋 Copiar</button>
+                    <span class="label" style="margin-left:8px;">Duplicados:</span>
+                    <button class="filter-btn btn-export" id="btnExportDuplicados" style="border-color:var(--accent);color:var(--accent);" title="Copia os END_IDs duplicados em texto para o WhatsApp">📋 Copiar (*Tente Associar*)</button>
+                    <span id="dupExportMsg" style="font-size:11px;margin-left:6px;color:var(--muted);"></span>
                     <span class="label" style="margin-left:8px;">Concentradores e MC:</span>
                     <button type="button" class="filter-btn btn-export" id="btnCopyConcMC">📋 Copiar Conc/MC</button>
                     <button type="button" class="filter-btn btn-export" id="btnExportConcMCXLSX">📊 XLSX Conc/MC</button>
@@ -2574,6 +2578,20 @@ Data/Hora	Duração	Tipo	...	NE_ID	END_ID	...	Status
                                     </tr>
                                 </thead>
                                 <tbody id="tableBodyConc"><tr><td colspan="10" style="text-align:center;padding:30px;color:var(--muted);">Nenhum chamado encontrado.</td></tr></tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- DUPLICADOS PANEL -->
+                    <div class="chart-box" id="duplicadosBox" style="margin-top:16px;">
+                        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
+                            <h4>🔁 Duplicados <span id="duplicadosCount" style="font-weight:400;font-size:12px;color:var(--muted);">(0)</span></h4>
+                            <span style="font-size:11px;color:var(--muted);">END_ID com mais de uma ocorrência nas atividades (Gênesis ignorado)</span>
+                        </div>
+                        <div class="table-wrapper">
+                            <table>
+                                <thead><tr><th>END_ID</th><th>Qtd</th><th>TSK</th><th>Evento</th><th>Site</th><th>Cidade/UF</th><th>Região</th></tr></thead>
+                                <tbody id="tableBodyDuplicados"><tr><td colspan="7" style="text-align:center;padding:30px;color:var(--muted);">Nenhum duplicado encontrado.</td></tr></tbody>
                             </table>
                         </div>
                     </div>
@@ -2738,6 +2756,7 @@ Data/Hora	Duração	Tipo	...	NE_ID	END_ID	...	Status
         let _slaRadarMinute = -1;
         let crossCounts = { fora: 0, verificar: 0, normalizado: 0, concentrador: 0 };
         let eveCounts = {};
+        let duplicadosCounts = {};
 
         // ================================================================
         //  HISTÓRICO DE CRUZAMENTO (guarda o que foi visto no Gênesis por END_ID)
@@ -3385,7 +3404,29 @@ Data/Hora	Duração	Tipo	...	NE_ID	END_ID	...	Status
             return null;
         }
 
+        // ================================================================
+        //  DUPLICADOS (END_ID com mais de uma ocorrência nas atividades)
+        //  - conta somente agendadas + não agendadas (Gênesis é ignorado)
+        // ================================================================
+        function buildDuplicadosIndex() {
+            duplicadosCounts = {};
+            combinedData.forEach(function(it) {
+                if (!it || it.origem === 'genesis') return;
+                const eid = normalizeEndId(String(it.end_id_norm || it.end_id || ''));
+                if (!eid || eid === 'N/I' || eid === 'NI' || eid === '-' || eid === '—') return;
+                duplicadosCounts[eid] = (duplicadosCounts[eid] || 0) + 1;
+            });
+            combinedData.forEach(function(it) {
+                if (!it || it.origem === 'genesis') return;
+                const eid = normalizeEndId(String(it.end_id_norm || it.end_id || ''));
+                const qtd = eid ? (duplicadosCounts[eid] || 0) : 0;
+                it.isDuplicado = qtd > 1;
+                it.duplicadoQtd = it.isDuplicado ? qtd : 0;
+            });
+        }
+
         function buildCrossReference() {
+            buildDuplicadosIndex();
             const hasGenesis = dataStore.genesis.length > 0;
             const concSet = new Set((dataStore.concentradores || []).map(id => normalizeEndId(id)));
             const criticalSet = new Set((dataStore.missaoCritica || []).map(id => normalizeEndId(id)));
@@ -3600,6 +3641,7 @@ Data/Hora	Duração	Tipo	...	NE_ID	END_ID	...	Status
             displayData = data;
             updateTable();
             updateConcTable();
+            updateDuplicadosTable();
             document.getElementById('rowCount').textContent = displayData.length;
             const ec = document.getElementById('exportCount');
             if (ec) ec.textContent = displayData.length;
@@ -3612,10 +3654,11 @@ Data/Hora	Duração	Tipo	...	NE_ID	END_ID	...	Status
             const isConc = d.isConcentrador || d.cruzamento === 'concentrador';
             const tskColor = isConc ? 'var(--red)' : 'inherit';
             const repFlag = d.repetido ? '<span class="rep-flag" title="Ticket reincidente (coluna Repetido)">🔁</span>' : '';
+            const dupFlag = d.isDuplicado ? '<span class="badge badge-duplicado" title="END_ID com ' + d.duplicadoQtd + ' ocorrências nas atividades">🔁 ' + d.duplicadoQtd + 'x</span>' : '';
             const eveN = d.origem === 'genesis' && eveCounts[d.tsk] > 1
                 ? '<span class="eve-count" title="' + esc(d.tsk) + ' afeta ' + eveCounts[d.tsk] + ' sites">×' + eveCounts[d.tsk] + '</span>'
                 : '';
-            const tskDisplay = '<strong style="font-size:11px;color:' + tskColor + ';">' + esc(d.tsk) + '</strong>' + eveN + repFlag;
+            const tskDisplay = '<strong style="font-size:11px;color:' + tskColor + ';">' + esc(d.tsk) + '</strong>' + eveN + repFlag + dupFlag;
 
             const cruzLabel = { 'fora': '🔴 Fora', 'verificar': '🟠 Verificar', 'normalizado': '🟢 Normalizado', 'concentrador': '🟣 Concentrador', '—': '—' };
             const cruzClass = { 'fora': 'badge-fora', 'verificar': 'badge-verificar', 'normalizado': 'badge-normalizado', 'concentrador': 'badge-concentrador' };
@@ -4298,6 +4341,81 @@ Data/Hora	Duração	Tipo	...	NE_ID	END_ID	...	Status
         }
 
 
+        // ================================================================
+        //  DUPLICADOS - painel + exportação WhatsApp
+        // ================================================================
+        function getDuplicadosItens() {
+            return combinedData.filter(d => d && d.isDuplicado && d.origem !== 'genesis');
+        }
+
+        function updateDuplicadosTable() {
+            const tbody = document.getElementById('tableBodyDuplicados');
+            if (!tbody) return;
+            const list = getDuplicadosItens().sort((a, b) => {
+                const ea = String(a.end_id_norm || a.end_id || ''), eb = String(b.end_id_norm || b.end_id || '');
+                if (ea !== eb) return ea.localeCompare(eb);
+                const ra = String(a.regiao || ''), rb = String(b.regiao || '');
+                if (ra !== rb) return ra.localeCompare(rb);
+                return String(a.tsk || '').localeCompare(String(b.tsk || ''));
+            });
+            const totalEndIds = Object.keys(duplicadosCounts).filter(k => duplicadosCounts[k] > 1).length;
+            const cc = document.getElementById('duplicadosCount');
+            if (cc) cc.textContent = '(' + list.length + ' registros / ' + totalEndIds + ' END_IDs)';
+            const data = list.slice(0, 500);
+            if (!data.length) {
+                tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;padding:30px;color:var(--muted);">Nenhum duplicado encontrado.</td></tr>';
+                return;
+            }
+            tbody.innerHTML = data.map(function(d) {
+                const uf = d.uf ? '/' + esc(d.uf) : '';
+                return '<tr>' +
+                    '<td><code style="font-size:11px;">' + esc(d.end_id) + '</code></td>' +
+                    '<td><span class="badge badge-duplicado">' + (d.duplicadoQtd || 0) + 'x</span></td>' +
+                    '<td>' + esc(d.tsk) + '</td>' +
+                    '<td>' + esc(d.eve || '') + '</td>' +
+                    '<td>' + esc(d.ne || '') + '</td>' +
+                    '<td>' + esc(d.cidade || '') + uf + '</td>' +
+                    '<td>' + esc(d.regiao || 'Sem região') + '</td>' +
+                    '</tr>';
+            }).join('');
+        }
+
+        function exportDuplicadosToClipboard() {
+            const items = getDuplicadosItens();
+            if (!items.length) { alert('Nenhum END_ID duplicado encontrado.'); return; }
+            const regiaoOrder = ['Baixada', 'Grande Rio', 'Niterói', 'Zona Oeste', 'Interior RJ', 'Espírito Santo', 'Campos dos Goytacazes', 'Sem região'];
+            const grouped = {};
+            items.forEach(function(d) {
+                const regiao = d.regiao || 'Sem região';
+                if (!grouped[regiao]) grouped[regiao] = [];
+                grouped[regiao].push(d);
+            });
+            const sortedRegs = Object.keys(grouped).sort((a, b) => {
+                const ia = regiaoOrder.indexOf(a), ib = regiaoOrder.indexOf(b);
+                if (ia !== ib) return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+                return a.localeCompare(b);
+            });
+            const lines = ['*Tente Associar*', ''];
+            sortedRegs.forEach(function(regiao) {
+                const group = grouped[regiao].slice().sort((a, b) => {
+                    const ea = String(a.end_id_norm || a.end_id || ''), eb = String(b.end_id_norm || b.end_id || '');
+                    return ea.localeCompare(eb) || String(a.tsk || '').localeCompare(String(b.tsk || ''));
+                });
+                lines.push('*' + regiao + '* (' + group.length + ')');
+                group.forEach(function(d) {
+                    lines.push('TSK: ' + (d.tsk || '') + ' | Evento: ' + (d.eve || '') + ' | Site: ' + (d.ne || '') + ' | END_ID: ' + (d.end_id || ''));
+                });
+                lines.push('');
+            });
+            const text = lines.join('\n').trim();
+            const btn = document.getElementById('btnExportDuplicados');
+            const original = btn.textContent;
+            const done = function() { btn.textContent = '✅ Copiado!'; setTimeout(function() { btn.textContent = original; }, 1800); };
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(text).then(done).catch(function() { alert('Copie manualmente:\n\n' + text); });
+            } else { alert('Copie manualmente:\n\n' + text); }
+        }
+
         // ===== Conc/MC export + dynamic region config (added) =====
         function getConcMCExportItems() {
             const base = (typeof displayData !== 'undefined' && Array.isArray(displayData)) ? displayData.slice() : [];
@@ -4496,6 +4614,7 @@ Data/Hora	Duração	Tipo	...	NE_ID	END_ID	...	Status
 
         document.getElementById('btnExportXLSX').addEventListener('click', exportXLSX);
         document.getElementById('btnExportCopy').addEventListener('click', exportCopyText);
+        try { document.getElementById('btnExportDuplicados') && document.getElementById('btnExportDuplicados').addEventListener('click', exportDuplicadosToClipboard); } catch(e) {}
 
         // ================================================================
         //  STAT CARD CLICK
