@@ -2514,7 +2514,7 @@ Data/Hora	Duração	Tipo	...	NE_ID	END_ID	...	Status
                     <button type="button" class="filter-btn btn-export" id="btnExportXLSX">📊 XLSX</button>
                     <button class="filter-btn btn-export" id="btnExportCopy">📋 Copiar</button>
                     <span class="label" style="margin-left:8px;">Duplicados:</span>
-                    <button class="filter-btn btn-export" id="btnExportDuplicados" style="border-color:var(--accent);color:var(--accent);" title="Copia os END_IDs duplicados em texto para o WhatsApp">📋 Copiar (*Tente Associar*)</button>
+                    <button class="filter-btn btn-export" id="btnExportDuplicados" style="border-color:var(--accent);color:var(--accent);" title="Copia os END_IDs duplicados em texto para o WhatsApp">📋 Copiar (*Solicitem associação pfv*)</button>
                     <span id="dupExportMsg" style="font-size:11px;margin-left:6px;color:var(--muted);"></span>
                     <span class="label" style="margin-left:8px;">Concentradores e MC:</span>
                     <button type="button" class="filter-btn btn-export" id="btnCopyConcMC">📋 Copiar Conc/MC</button>
@@ -4405,7 +4405,7 @@ Data/Hora	Duração	Tipo	...	NE_ID	END_ID	...	Status
                 if (ia !== ib) return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
                 return a.localeCompare(b);
             });
-            const lines = ['*Tente Associar*', ''];
+            const lines = ['*Solicitem associação pfv*', ''];
             sortedRegs.forEach(function(regiao) {
                 const group = grouped[regiao].slice().sort((a, b) => {
                     const ea = String(a.end_id_norm || a.end_id || ''), eb = String(b.end_id_norm || b.end_id || '');
