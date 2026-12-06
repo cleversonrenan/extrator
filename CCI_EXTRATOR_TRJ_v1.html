@@ -2677,6 +2677,7 @@ Data/Hora	Duração	Tipo	...	NE_ID	END_ID	...	Status
             TSK: ['Número de Ordem', 'TSK', 'Ordem', 'Ticket'],
             NE: ['Nome do NE', 'NE', 'NE ID', 'Elemento', 'Network Element'],
             END_ID: ['END_ID', 'End ID', 'END ID', 'ID'],
+            EVE: ['Evento', 'EVE', 'EVE/CRQ', 'Evento/CRQ'],
             CIDADE: ['Cidade'],
             UF: ['UF', 'Estado'],
             PRIORIDADE: ['Faixa Priorização Dispatching', 'Prioridade'],
@@ -3135,6 +3136,14 @@ Data/Hora	Duração	Tipo	...	NE_ID	END_ID	...	Status
                 if (colEND) end_id = String(row[colEND] || '').trim();
             }
 
+            // Evento = coluna "Evento" (GF nas planilhas TRJ): EVE seguido de números
+            let evento = get('EVE');
+            if (!evento) {
+                const colEVE = findColumn(row, ['Evento', 'EVE', 'EVE/CRQ', 'Evento/CRQ']);
+                if (colEVE) evento = String(row[colEVE] || '').trim();
+            }
+            evento = /^EVE\d+/i.test(String(evento || '').trim()) ? String(evento).trim() : '';
+
             let tipoFalha = get('TIPO_FALHA');
             if (!tipoFalha) {
                 const colTF = findColumn(row, ['Tipo da Falha']);
@@ -3157,6 +3166,7 @@ Data/Hora	Duração	Tipo	...	NE_ID	END_ID	...	Status
 
             return {
                 tsk: get('TSK') || 'N/I',
+                eve: evento,
                 ne: ne || 'N/I',
                 end_id: end_id || 'N/I',
                 end_id_norm: normalizeEndId(end_id),
@@ -4402,7 +4412,11 @@ Data/Hora	Duração	Tipo	...	NE_ID	END_ID	...	Status
                     return ea.localeCompare(eb) || String(a.tsk || '').localeCompare(String(b.tsk || ''));
                 });
                 lines.push('*' + regiao + '* (' + group.length + ')');
+                let prevEndId = null;
                 group.forEach(function(d) {
+                    const eidAtual = String(d.end_id_norm || d.end_id || '');
+                    if (prevEndId !== null && eidAtual !== prevEndId) lines.push('');
+                    prevEndId = eidAtual;
                     lines.push('TSK: ' + (d.tsk || '') + ' | Evento: ' + (d.eve || '') + ' | Site: ' + (d.ne || '') + ' | END_ID: ' + (d.end_id || ''));
                 });
                 lines.push('');
